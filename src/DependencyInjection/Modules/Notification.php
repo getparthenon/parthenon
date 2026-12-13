@@ -27,6 +27,7 @@ use Parthenon\Notification\Sender\MailgunEmailSender;
 use Parthenon\Notification\Sender\MessengerEmailSender;
 use Parthenon\Notification\Sender\PostmarkEmailSender;
 use Parthenon\Notification\Sender\SendGridEmailSender;
+use Parthenon\Notification\Sender\SequenzyEmailSender;
 use Parthenon\Notification\Sender\SymfonyEmailSender;
 use Symfony\Component\Config\Definition\Builder\NodeBuilder;
 use Symfony\Component\Config\FileLocator;
@@ -64,6 +65,11 @@ final class Notification implements ModuleConfigurationInterface
                                     ->scalarNode('api_key')->end()
                                 ->end()
                             ->end()
+                            ->arrayNode('sequenzy')
+                                ->children()
+                                    ->scalarNode('api_key')->end()
+                                ->end()
+                            ->end()
                         ->end()
                     ->end()
                     ->arrayNode('slack')
@@ -86,6 +92,7 @@ final class Notification implements ModuleConfigurationInterface
         $container->setParameter('parthenon_notification_email_mailgun_domain', 'please-set-domain');
         $container->setParameter('parthenon_notification_email_mailgun_api_url', 'https://api.mailgun.net');
         $container->setParameter('parthenon_notification_email_sendgrid_apikey', 'please-set-api-key');
+        $container->setParameter('parthenon_notification_email_sequenzy_api_key', 'please-set-api-key');
         $container->setParameter('parthenon_notification_slack_client_id', '');
         $container->setParameter('parthenon_notification_slack_client_secret', '');
         $container->setParameter('parthenon_notification_slack_redirect_url', '');
@@ -213,6 +220,26 @@ final class Notification implements ModuleConfigurationInterface
     /**
      * @throws ParameterNotSetException
      */
+    private function configureSequenzy(array $config, ContainerBuilder $container, string $senderInterface): array
+    {
+        if (!isset($config['notification']['email']['sequenzy']) || empty($config['notification']['email']['sequenzy'])) {
+            throw new ParameterNotSetException('When the notification.email.provider is Sequenzy you need to define sequenzy.api_key');
+        }
+
+        if (!isset($config['notification']['email']['sequenzy']['api_key']) || empty($config['notification']['email']['sequenzy']['api_key'])) {
+            throw new ParameterNotSetException('When the notification.email.provider is Sequenzy you need to define sequenzy.api_key');
+        }
+
+        $container->setParameter('parthenon_notification_email_sequenzy_api_key', $config['notification']['email']['sequenzy']['api_key']);
+
+        $container->setAlias($senderInterface, SequenzyEmailSender::class);
+
+        return $config;
+    }
+
+    /**
+     * @throws ParameterNotSetException
+     */
     private function configureProvider(array $config, ContainerBuilder $container, string $senderInterface): array
     {
         if (isset($config['notification']['email']['provider'])) {
@@ -222,6 +249,8 @@ final class Notification implements ModuleConfigurationInterface
                 $config = $this->configureSendgrid($config, $container, $senderInterface);
             } elseif ('postmark' === strtolower($config['notification']['email']['provider'])) {
                 $config = $this->configurePostmark($config, $container, $senderInterface);
+            } elseif ('sequenzy' === strtolower($config['notification']['email']['provider'])) {
+                $config = $this->configureSequenzy($config, $container, $senderInterface);
             } elseif ('symfony' === strtolower($config['notification']['email']['provider'])) {
                 $container->setAlias($senderInterface, SymfonyEmailSender::class);
             }
